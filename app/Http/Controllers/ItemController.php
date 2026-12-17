@@ -502,7 +502,58 @@ public function getItemsBySupplier($personId)
         // $AvgPrice = $Price->AvgPrice ?? 0;
         $AvgPrice = PurchaseOrderChild::getStoredAveragePrice($req->item_id);
 
-        return ['itemsInv' => $itemsInv, 'AvgPrice' => $AvgPrice];
+        $date = date('Y-m-d');
+        $onHand = (float) ($itemsInv->itemAvaiableInventory->item_available ?? 0);
+
+        // Hold invoices keep their own stock rows (is_dummy = 1). invoice_id on
+        // those rows points at the invoice line, not the invoice itself.
+        $holdStock = DB::table('item_inventory as ii')
+            ->join('invoice_children as ic', 'ic.id', '=', 'ii.invoice_id')
+            ->join('invoices as inv', 'inv.id', '=', 'ic.invoice_id')
+            ->leftJoin('people as manufacturer', 'manufacturer.id', '=', 'ii.manufacture_id')
+            ->where('ii.item_id', $req->item_id)
+            ->where('ii.is_dummy', 1)
+            ->where('inv.is_dummy', 1)
+            ->whereNull('inv.deleted_at')
+            ->whereNull('ic.deleted_at')
+            ->whereRaw('(ii.expiry_date IS NULL OR ii.expiry_date > ?)', [$date])
+            ->groupBy(
+                'inv.id',
+                'inv.invoice_no',
+                'ii.batch_no',
+                'ii.expiry_date',
+                'ii.manufacture_id',
+                'manufacturer.name'
+            )
+            ->havingRaw('SUM(ii.quantity_out) - SUM(ii.quantity_in) > 0')
+            ->select(
+                'inv.id as invoice_id',
+                'inv.invoice_no',
+                'ii.batch_no',
+                'ii.expiry_date',
+                'ii.manufacture_id',
+                'manufacturer.name as manufacturer_name',
+                DB::raw('SUM(ii.quantity_out) - SUM(ii.quantity_in) as quantity')
+            )
+            ->get();
+
+        $holdQuantity = (float) $holdStock->sum('quantity');
+        $availableToSell = max(0, $onHand - $holdQuantity);
+
+        if ($itemsInv->itemAvaiableInventory) {
+            $itemsInv->itemAvaiableInventory->item_available = $availableToSell;
+        }
+        $itemsInv->available_to_sell = $availableToSell;
+        $itemsInv->hold_quantity = $holdQuantity;
+        $itemsInv->hold_stock = $holdStock;
+
+        return [
+            'itemsInv' => $itemsInv,
+            'AvgPrice' => $AvgPrice,
+            'available_to_sell' => $availableToSell,
+            'hold_quantity' => $holdQuantity,
+            'hold_stock' => $holdStock,
+        ];
     }
 
     public function activeUnactiveItem(Request $request)

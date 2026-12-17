@@ -85,10 +85,31 @@ class ItemInventory extends Model
             ->where('item_id', $itemId)
             ->where('manufacture_id', $manufacture_id)
             ->where('batch_no', $batch_no)
+            ->where('is_dummy', 0)
             ->first();
 
-        return $stock ? $stock->quantity : 0;
+        return $stock && $stock->quantity !== null ? $stock->quantity : 0;
         //return  $stockQuantity = ItemInventory::getStockQuantity($storeId, $itemId);
+    }
+
+    /**
+     * Stock that can be sold: on-hand quantity minus units reserved on hold invoices.
+     */
+    public static function getAvailableToSellQuantity($manufacture_id, $itemId, $expiry_date, $batch_no)
+    {
+        $onHand = (float) self::getStockQuantity($manufacture_id, $itemId, $expiry_date, $batch_no);
+
+        $hold = ItemInventory::select(DB::raw('SUM(quantity_out) - SUM(quantity_in) as quantity'))
+            ->where('expiry_date', $expiry_date)
+            ->where('item_id', $itemId)
+            ->where('manufacture_id', $manufacture_id)
+            ->where('batch_no', $batch_no)
+            ->where('is_dummy', 1)
+            ->first();
+
+        $holdQty = $hold && $hold->quantity !== null ? (float) $hold->quantity : 0;
+
+        return max(0, $onHand - $holdQty);
     }
 
     public function customer()

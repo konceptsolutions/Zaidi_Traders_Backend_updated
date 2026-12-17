@@ -206,7 +206,7 @@ class InvoiceController extends Controller
         // }
         foreach ($request->list as $row) {
 
-            $stockQuantity = ItemInventory::getStockQuantity($row['batchDetails']['manufacturer_id'], $row['item_id'], $row['batchDetails']['batchExpiry'], $row['batchDetails']['batch_no']);
+            $stockQuantity = ItemInventory::getAvailableToSellQuantity($row['batchDetails']['manufacturer_id'], $row['item_id'], $row['batchDetails']['batchExpiry'], $row['batchDetails']['batch_no']);
             if ($row['quantity'] > $stockQuantity) {
                 return ['status' => 'error', 'message' => "Sale quantity is greater tan available stock: " . $stockQuantity];
             }
@@ -217,7 +217,7 @@ class InvoiceController extends Controller
             $itemName = '';
             //checking if sale quantitiy is greater than stock quantity and if negative inventory is allowed starts
             foreach ($request->list as $row) {
-                $stock_quantity = ItemInventory::getStockQuantity($row['batchDetails']['manufacturer_id'], $row['item_id'], $row['batchDetails']['batchExpiry'], $row['batchDetails']['batch_no']);
+                $stock_quantity = ItemInventory::getAvailableToSellQuantity($row['batchDetails']['manufacturer_id'], $row['item_id'], $row['batchDetails']['batchExpiry'], $row['batchDetails']['batch_no']);
 
                 if ($row['quantity'] > $stock_quantity) {
                     $check = 1;
